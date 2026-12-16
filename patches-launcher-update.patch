@@ -49,20 +49,15 @@ index 0000000..28719cc
 +        # A missing desktop environment must not prevent the game launcher from opening.
 +        pass
 diff --git a/launcher/bbport_i18n.py b/launcher/bbport_i18n.py
-index 8c77815..20ade82 100644
+index 8c77815..d2a1066 100644
 --- a/launcher/bbport_i18n.py
 +++ b/launcher/bbport_i18n.py
-@@ -12,6 +12,54 @@ EN = {
+@@ -12,6 +12,49 @@ EN = {
      "Остановить": "Stop",
      "Настройки": "Settings",
      "Журнал": "Log",
 +    "Обслуживание": "Maintenance",
 +    "Интеграции": "Integrations",
-+    "Резервная копия сохранений в Google Drive": "Google Drive save backup",
-+    "Требуется rclone: настройте remote через «rclone config»":
-+        "Requires rclone: configure a remote with 'rclone config'",
-+    "Создать копию": "Back up",
-+    "Настроить rclone": "Configure rclone",
 +    "Добавить в Steam": "Add to Steam",
 +    "Открыть диалог добавления сторонней игры в Steam":
 +        "Open Steam's Add a Non-Steam Game dialog",
@@ -109,59 +104,14 @@ index 8c77815..20ade82 100644
      # Launcher language
 diff --git a/launcher/bbport_integrations.py b/launcher/bbport_integrations.py
 new file mode 100644
-index 0000000..127d22d
+index 0000000..d11480a
 --- /dev/null
 +++ b/launcher/bbport_integrations.py
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,19 @@
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +"""Optional desktop integrations used by the native launcher."""
-+import os
 +import shutil
 +import subprocess
-+from pathlib import Path
-+
-+
-+def backup_saves_to_google_drive(save_dir):
-+    """Copy the current save directory to an rclone Google Drive remote."""
-+    rclone = shutil.which("rclone")
-+    if not rclone:
-+        raise RuntimeError("rclone is not installed; install it and run 'rclone config'")
-+    save_dir = Path(save_dir)
-+    if not save_dir.is_dir():
-+        raise RuntimeError(f"save directory does not exist: {save_dir}")
-+    remote = os.environ.get("BBPORT_GDRIVE_REMOTE", "gdrive:").strip()
-+    if not remote or ":" not in remote:
-+        raise RuntimeError("BBPORT_GDRIVE_REMOTE must be an rclone remote, for example gdrive:")
-+    result = subprocess.run([rclone, "copy", str(save_dir), remote.rstrip("/") + "/bbport-saves",
-+                             "--create-empty-src-dirs", "--stats-one-line"],
-+                            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-+                            check=False)
-+    if result.returncode:
-+        raise RuntimeError(result.stdout.strip() or "Google Drive backup failed")
-+    return result.stdout.strip() or f"Saves backed up to {remote}bbport-saves"
-+
-+
-+def configure_rclone():
-+    """Open the interactive rclone configuration in a terminal emulator."""
-+    rclone = shutil.which("rclone")
-+    if not rclone:
-+        raise RuntimeError("rclone is not installed")
-+    command = [rclone, "config"]
-+    terminals = [
-+        ("gnome-terminal", ["--"] + command),
-+        ("konsole", ["-e"] + command),
-+        ("xfce4-terminal", ["--command", " ".join(command)]),
-+        ("kitty", command),
-+        ("foot", command),
-+        ("xterm", ["-e"] + command),
-+    ]
-+    for terminal, arguments in terminals:
-+        executable = shutil.which(terminal)
-+        if executable:
-+            subprocess.Popen([executable, *arguments],
-+                             start_new_session=True, close_fds=True)
-+            return f"Opened {rclone} config in {terminal}"
-+    raise RuntimeError("no supported terminal emulator was found")
 +
 +
 +def add_to_steam():
@@ -178,7 +128,7 @@ index 0000000..127d22d
 +        return "Steam's Add a Non-Steam Game dialog was opened"
 +    raise RuntimeError("Steam or xdg-open was not found")
 diff --git a/launcher/bbport_launcher.py b/launcher/bbport_launcher.py
-index 62d2be0..b724708 100755
+index 62d2be0..e092731 100755
 --- a/launcher/bbport_launcher.py
 +++ b/launcher/bbport_launcher.py
 @@ -17,6 +17,9 @@ import sys
@@ -230,7 +180,7 @@ index 62d2be0..b724708 100755
          self.stack.add_titled_with_icon(self.build_log_page(), "log", tr("Журнал"),
                                          "utilities-terminal-symbolic")
          self.log_view.get_buffer().set_text(log_text)
-@@ -355,6 +364,192 @@ class LauncherWindow(Adw.ApplicationWindow):
+@@ -355,6 +364,160 @@ class LauncherWindow(Adw.ApplicationWindow):
          self.launch_button.remove_css_class("destructive-action" if not running else "suggested-action")
          self.launch_button.add_css_class("destructive-action" if running else "suggested-action")
  
@@ -279,17 +229,6 @@ index 62d2be0..b724708 100755
 +        assets.add(fetch_row)
 +        page.add(assets)
 +        integrations_group = Adw.PreferencesGroup(title=tr("Интеграции"))
-+        drive_row = Adw.ActionRow(
-+            title=tr("Резервная копия сохранений в Google Drive"),
-+            subtitle=tr("Требуется rclone: настройте remote через «rclone config»"))
-+        backup = Gtk.Button(label=tr("Создать копию"), valign=Gtk.Align.CENTER)
-+        backup.connect("clicked", self.on_backup_saves)
-+        drive_row.add_suffix(backup)
-+        configure = Gtk.Button(label=tr("Настроить rclone"), valign=Gtk.Align.CENTER)
-+        configure.connect("clicked", self.on_configure_rclone)
-+        drive_row.add_suffix(configure)
-+        self.backup_saves_button = backup
-+        integrations_group.add(drive_row)
 +        steam_row = Adw.ActionRow(
 +            title=tr("Добавить в Steam"),
 +            subtitle=tr("Открыть диалог добавления сторонней игры в Steam"))
@@ -302,27 +241,6 @@ index 62d2be0..b724708 100755
 +            self.update_status.set_subtitle(tr("Обновления недоступны: bbport-update не найден"))
 +            self.update_check_button.set_sensitive(False)
 +        return page
-+
-+    def on_backup_saves(self, _button):
-+        self.backup_saves_button.set_sensitive(False)
-+        self.append_log("\n[Google Drive save backup started]\n")
-+
-+        def done(result):
-+            self.backup_saves_button.set_sensitive(True)
-+            if isinstance(result, Exception):
-+                self.append_log(f"  FAILED: {result}\n")
-+                return
-+            self.append_log(f"  {result}\n")
-+
-+        run_in_background(lambda: integrations.backup_saves_to_google_drive(self.user_dir()), done)
-+
-+    def on_configure_rclone(self, _button):
-+        try:
-+            message = integrations.configure_rclone()
-+        except Exception as error:
-+            self.append_log(f"\n[rclone configuration failed]\n  {error}\n")
-+            return
-+        self.append_log(f"\n[rclone configuration]\n  {message}\n")
 +
 +    def on_add_to_steam(self, _button):
 +        try:
@@ -423,7 +341,7 @@ index 62d2be0..b724708 100755
      # --- settings page -------------------------------------------------------------------
  
      def build_settings_page(self):
-@@ -631,17 +826,13 @@ class LauncherWindow(Adw.ApplicationWindow):
+@@ -631,17 +794,13 @@ class LauncherWindow(Adw.ApplicationWindow):
          if value == "fsr4":
              ok = (PORT_DIR / "fsr4_shaders").is_dir()
              hint = tr("Ассеты найдены") if ok else tr("Нет ассетов: tools/fetch_fsr4_assets.sh")

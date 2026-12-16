@@ -70,8 +70,5 @@ before retrying:
 pkill -TERM -x fsr4cap.exe
 ```
 
-The Maintenance tab also includes save backup and Steam integration actions. For Google
-Drive backups, install `rclone`, create a remote named `gdrive` with `rclone config`,
-then use **Maintenance → Google Drive save backup**. Set `BBPORT_GDRIVE_REMOTE` if a
-different remote name is preferred, for example `my-drive:`.
-**Add to Steam** opens Steam's non-Steam game dialog; select `~/.local/bin/bbport`.
+The Maintenance tab also includes a Steam integration action. **Add to Steam** opens
+Steam's non-Steam game dialog; select `~/.local/bin/bbport`.
