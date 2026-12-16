@@ -8,12 +8,7 @@ readonly source_dir="$install_root/source"
 readonly asset_dir="$install_root/assets/fsr4_shaders"
 readonly bin_dir="${XDG_BIN_HOME:-$HOME/.local/bin}"
 readonly raw_base="https://raw.githubusercontent.com/darkdevilxy/native-appimage_bbport/main"
-script_source="${BASH_SOURCE[0]:-}"
-if [[ -n "$script_source" && -f "$script_source" ]]; then
-    readonly self_dir="$(cd -- "$(dirname -- "$script_source")" && pwd)"
-else
-    readonly self_dir=""
-fi
+readonly self_dir=""
 
 die() { echo "bbport: $*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
