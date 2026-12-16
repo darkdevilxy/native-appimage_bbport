@@ -1,9 +1,9 @@
 diff --git a/launcher/bbport_desktop.py b/launcher/bbport_desktop.py
 new file mode 100644
-index 0000000..fff76da
+index 0000000..28719cc
 --- /dev/null
 +++ b/launcher/bbport_desktop.py
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,44 @@
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +"""Create the per-user desktop entry and icon for the native launcher."""
 +import os
@@ -14,7 +14,7 @@ index 0000000..fff76da
 +
 +def ensure_desktop_entry(port_dir):
 +    data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
-+    icon_dir = data_home / "icons/hicolor/256x256/apps"
++    icon_dir = data_home / "icons/hicolor/128x128/apps"
 +    applications = data_home / "applications"
 +    icon_source = Path(port_dir) / "launcher/bloodborne.png"
 +    icon_name = "io.github.bbport.Launcher"
@@ -22,6 +22,7 @@ index 0000000..fff76da
 +    desktop_target = applications / (icon_name + ".desktop")
 +    executable = os.environ.get("BBPORT_EXEC", str(Path.home() / ".local/bin/bbport"))
 +    desktop_exec = '"' + executable.replace("\\", "\\\\").replace('"', '\\"') + '"'
++    desktop_icon = str(icon_target).replace(" ", "\\ ")
 +    try:
 +        icon_dir.mkdir(parents=True, exist_ok=True)
 +        applications.mkdir(parents=True, exist_ok=True)
@@ -30,10 +31,10 @@ index 0000000..fff76da
 +        desktop_target.write_text(
 +            "[Desktop Entry]\n"
 +            "Type=Application\n"
-+            "Name=Bloodborne BB Port\n"
++            "Name=Bloodborne Launcher\n"
 +            "Comment=Bloodborne PC Linux port\n"
 +            f"Exec={desktop_exec}\n"
-+            "Icon=io.github.bbport.Launcher\n"
++            f"Icon={desktop_icon}\n"
 +            "Terminal=false\n"
 +            "Categories=Game;\n",
 +            encoding="utf-8")
@@ -48,10 +49,10 @@ index 0000000..fff76da
 +        # A missing desktop environment must not prevent the game launcher from opening.
 +        pass
 diff --git a/launcher/bbport_i18n.py b/launcher/bbport_i18n.py
-index 8c77815..30a4336 100644
+index 8c77815..20e9e86 100644
 --- a/launcher/bbport_i18n.py
 +++ b/launcher/bbport_i18n.py
-@@ -12,6 +12,40 @@ EN = {
+@@ -12,6 +12,45 @@ EN = {
      "Остановить": "Stop",
      "Настройки": "Settings",
      "Журнал": "Log",
@@ -65,6 +66,7 @@ index 8c77815..30a4336 100644
 +    "Доступна версия {} (установлена {})": "Version {} is available ({} installed)",
 +    "Установлена последняя версия {}": "Latest version {} is installed",
 +    "Установить обновление": "Install update",
++    "Собрать и перезапустить лаунчер": "Build and restart the launcher",
 +    "Обновление собирает последнюю Linux-версию из исходников и перезапускает лаунчер после успешной сборки.":
 +        "The update builds the latest Linux release from source and restarts the launcher after a successful build.",
 +    "Обновления недоступны: bbport-update не найден": "Updates unavailable: bbport-update was not found",
@@ -85,6 +87,10 @@ index 8c77815..30a4336 100644
 +    "Не выбран": "Not selected",
 +    "Выбрать": "Choose",
 +    "Создать ассеты FSR ": "Generate FSR ",
++    "Выберите DLL и создайте нужный набор": "Choose DLLs and create the required set",
++    "Создать ассеты": "Create assets",
++    "Записать набор FSR {}": "Write the FSR {} set",
++    "Создать": "Create",
 +    "Выберите Windows DLL": "Choose Windows DLL",
 +    "Выберите обе DLL перед генерацией": "Choose both DLLs before generating",
 +    "Генерация FSR {} запущена…": "FSR {} generation started…",
@@ -93,7 +99,7 @@ index 8c77815..30a4336 100644
      "\n— игра завершилась (код {}) —\n": "\n— the game exited (code {}) —\n",
      # Launcher language
 diff --git a/launcher/bbport_launcher.py b/launcher/bbport_launcher.py
-index 62d2be0..19a3327 100755
+index 62d2be0..8645eb3 100755
 --- a/launcher/bbport_launcher.py
 +++ b/launcher/bbport_launcher.py
 @@ -17,6 +17,8 @@ import sys
@@ -105,6 +111,15 @@ index 62d2be0..19a3327 100755
  from bbport_assets import fsr411_problem
  from bbport_i18n import language, set_language, tr
  
+@@ -300,7 +302,7 @@ class FolderList:
+
+ class LauncherWindow(Adw.ApplicationWindow):
+     def __init__(self, app):
+-        super().__init__(application=app, title="Bloodborne")
++        super().__init__(application=app, title="Bloodborne Launcher")
+         self.set_default_size(760, 820)
+         self.settings = load_settings()
+         set_language(self.settings.get("ui_language", ""))
 @@ -309,7 +311,11 @@ class LauncherWindow(Adw.ApplicationWindow):
          self.stream = None
          self.run_log = None  # <saves folder>/last_run.log: the game's output, as the Windows launcher keeps it
@@ -126,7 +141,7 @@ index 62d2be0..19a3327 100755
          self.log_view.get_buffer().set_text(log_text)
          self.update_launch_button()
          self.update_game_status()
-@@ -355,6 +363,143 @@ class LauncherWindow(Adw.ApplicationWindow):
+@@ -355,6 +363,152 @@ class LauncherWindow(Adw.ApplicationWindow):
          self.launch_button.remove_css_class("destructive-action" if not running else "suggested-action")
          self.launch_button.add_css_class("destructive-action" if running else "suggested-action")
  
@@ -140,26 +155,33 @@ index 62d2be0..19a3327 100755
 +        self.update_check_button = text_button(tr("Проверить"), self.on_check_updates)
 +        self.update_status.add_suffix(self.update_check_button)
 +        group.add(self.update_status)
-+        self.update_install_button = Gtk.Button(label=tr("Установить обновление"),
++        install_row = Adw.ActionRow(title=tr("Установить обновление"),
++                                    subtitle=tr("Собрать и перезапустить лаунчер"))
++        self.update_install_button = Gtk.Button(label=tr("Установить"),
 +                                                sensitive=False, valign=Gtk.Align.CENTER)
 +        self.update_install_button.connect("clicked", self.on_install_update)
-+        group.add(self.update_install_button)
++        install_row.add_suffix(self.update_install_button)
++        group.add(install_row)
 +        note = Gtk.Label(
 +            label=tr("Обновление собирает последнюю Linux-версию из исходников и "
 +                     "перезапускает лаунчер после успешной сборки."),
 +            wrap=True, xalign=0)
 +        group.add(note)
 +        page.add(group)
-+        assets = Adw.PreferencesGroup(title=tr("Ассеты FSR 4.1"))
-+        assets.set_description(tr(
-+            "Выберите собственные Windows DLL AMD FidelityFX. Они используются только локально "
-+            "для создания Linux-ассетов FSR 4.1.1 или 4.1.2."))
++        description = Gtk.Label(
++            label=tr("Выберите собственные Windows DLL AMD FidelityFX. Они используются только "
++                     "локально для создания Linux-ассетов FSR 4.1.1 или 4.1.2."),
++            wrap=True, xalign=0, margin_top=4, margin_bottom=8)
++        page.add(description)
 +        self.fsr_asset_rows = {}
 +        self.fsr_asset_status = Adw.ActionRow(
 +            title=tr("Генерация ассетов"),
-+            subtitle=tr("Требуются upscaler DLL и loader DLL"))
-+        assets.add(self.fsr_asset_status)
++            subtitle=tr("Выберите DLL и создайте нужный набор"))
++        status_group = Adw.PreferencesGroup()
++        status_group.add(self.fsr_asset_status)
++        page.add(status_group)
 +        for version in ("4.1.1", "4.1.2"):
++            assets = Adw.PreferencesGroup(title=f"FSR {version}")
 +            for kind in ("upscaler", "loader"):
 +                key = f"fsr_{version}_{kind}"
 +                row = Adw.ActionRow(title=f"FSR {version} {kind} DLL")
@@ -170,11 +192,13 @@ index 62d2be0..19a3327 100755
 +                row.add_suffix(choose)
 +                self.fsr_asset_rows[key] = row
 +                assets.add(row)
-+            generate = text_button(
-+                tr("Создать ассеты FSR ") + version,
-+                lambda _button, v=version: self.on_generate_fsr(v))
-+            assets.add(generate)
-+        page.add(assets)
++            generate_row = Adw.ActionRow(title=tr("Создать ассеты"),
++                                         subtitle=tr("Записать набор FSR {}").format(version))
++            generate = Gtk.Button(label=tr("Создать"), valign=Gtk.Align.CENTER)
++            generate.connect("clicked", lambda _button, v=version: self.on_generate_fsr(v))
++            generate_row.add_suffix(generate)
++            assets.add(generate_row)
++            page.add(assets)
 +        if not (Path.home() / ".local/bin/bbport-update").is_file():
 +            self.update_status.set_subtitle(tr("Обновления недоступны: bbport-update не найден"))
 +            self.update_check_button.set_sensitive(False)
@@ -358,3 +382,15 @@ index 0000000..7d5b82d
 +        detail = output[-1] if output else "asset generation failed"
 +        raise RuntimeError(f"FSR {version}: {detail}")
 +    return result.stdout.strip() or f"FSR {version} assets generated"
+diff --git a/launcher/io.github.bbport.Launcher.desktop.in b/launcher/io.github.bbport.Launcher.desktop.in
+index 8c61fab..a1cd61c 100644
+--- a/launcher/io.github.bbport.Launcher.desktop.in
++++ b/launcher/io.github.bbport.Launcher.desktop.in
+@@ -1,6 +1,6 @@
+ [Desktop Entry]
+ Type=Application
+-Name=Bloodborne
++Name=Bloodborne Launcher
+ Comment=Native Bloodborne port launcher
+ Exec=@LAUNCHER@
+ Icon=applications-games
