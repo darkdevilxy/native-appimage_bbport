@@ -27,3 +27,10 @@ The installer:
 
 `bbport-update` repeats the latest-release checkout, asset fetch, and native build.
 Unsupported distributions are reported rather than modified.
+
+Builds use all detected CPU cores by default. Set `BB_BUILD_JOBS` to override this,
+for example:
+
+```bash
+BB_BUILD_JOBS=8 bbport-update
+```

@@ -127,7 +127,22 @@ fetch_assets() {
 }
 
 build() {
-    (cd "$source_dir" && BB_PGO=off BB_LTO=OFF bash build.sh)
+    local jobs="${BB_BUILD_JOBS:-}"
+    if [[ -z "$jobs" ]]; then
+        if have nproc; then
+            jobs="$(nproc)"
+        else
+            jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
+        fi
+    fi
+    [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || die "BB_BUILD_JOBS must be a positive integer"
+    echo "Building with $jobs parallel jobs"
+    (
+        cd "$source_dir"
+        export CMAKE_BUILD_PARALLEL_LEVEL="$jobs"
+        export NINJAFLAGS="-j$jobs"
+        BB_PGO=off BB_LTO=OFF bash build.sh
+    )
 }
 
 install_wrappers() {
