@@ -41,7 +41,6 @@ for example:
 BB_BUILD_JOBS=8 bbport-update
 ```
 
-The launcher's **Maintenance** tab also provides optional FSR 4.1 asset generation.
-Select the AMD Windows upscaler and loader DLLs for FSR 4.1.1 or 4.1.2, then start
-generation. The DLLs remain user-provided and are not uploaded or committed; generated
-assets are stored under `~/.local/share/bbport/assets/`.
+The launcher's **Maintenance** tab can fetch the official AMD SDK 2.4 DLLs and generate
+FSR 4.1.2 assets. The DLLs remain local and generated assets are stored under
+`~/.local/share/bbport/assets/`.
