@@ -308,10 +308,10 @@ index 62d2be0..f9b7656 100755
                      problem, directory)
 diff --git a/launcher/bbport_linux_update.py b/launcher/bbport_linux_update.py
 new file mode 100644
-index 0000000..b02e20b
+index 0000000..c65aad7
 --- /dev/null
 +++ b/launcher/bbport_linux_update.py
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,154 @@
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +"""Native Linux release checks and detached update starts."""
 +import json
@@ -413,6 +413,13 @@ index 0000000..b02e20b
 +    environment = os.environ.copy()
 +    environment["FSR_VERSION"] = version
 +    environment["BB_DATA_DIR"] = str(data_dir)
++    nix_paths = [
++        Path.home() / ".nix-profile/bin",
++        Path("/nix/var/nix/profiles/default/bin"),
++    ]
++    path_entries = [str(path) for path in nix_paths if path.is_dir()]
++    if path_entries:
++        environment["PATH"] = ":".join(path_entries + [environment.get("PATH", "")])
 +    result = subprocess.run(command, cwd=port_dir, env=environment,
 +                            text=True, stdout=subprocess.PIPE,
 +                            stderr=subprocess.STDOUT, check=False)
