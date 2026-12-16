@@ -1,0 +1,255 @@
+diff --git a/launcher/bbport_desktop.py b/launcher/bbport_desktop.py
+new file mode 100644
+index 0000000..6facf38
+--- /dev/null
++++ b/launcher/bbport_desktop.py
+@@ -0,0 +1,42 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++"""Create the per-user desktop entry and icon for the native launcher."""
++import os
++import shutil
++import subprocess
++from pathlib import Path
++
++
++def ensure_desktop_entry(port_dir):
++    data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
++    icon_dir = data_home / "icons/hicolor/256x256/apps"
++    applications = data_home / "applications"
++    icon_source = Path(port_dir) / "launcher/bloodborne.png"
++    icon_name = "io.github.bbport.Launcher"
++    icon_target = icon_dir / (icon_name + ".png")
++    desktop_target = applications / (icon_name + ".desktop")
++    executable = os.environ.get("BBPORT_EXEC", str(Path.home() / ".local/bin/bbport"))
++    try:
++        icon_dir.mkdir(parents=True, exist_ok=True)
++        applications.mkdir(parents=True, exist_ok=True)
++        if icon_source.is_file():
++            shutil.copy2(icon_source, icon_target)
++        desktop_target.write_text(
++            "[Desktop Entry]\n"
++            "Type=Application\n"
++            "Name=Bloodborne BB Port\n"
++            "Comment=Bloodborne PC Linux port\n"
++            f"Exec={executable}\n"
++            "Icon=io.github.bbport.Launcher\n"
++            "Terminal=false\n"
++            "Categories=Game;\n",
++            encoding="utf-8")
++        try:
++            desktop_target.chmod(0o755)
++        except OSError:
++            pass
++        if shutil.which("update-desktop-database"):
++            subprocess.run(["update-desktop-database", str(applications)],
++                           check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
++    except OSError:
++        # A missing desktop environment must not prevent the game launcher from opening.
++        pass
+diff --git a/launcher/bbport_i18n.py b/launcher/bbport_i18n.py
+index 8c77815..5cc5e64 100644
+--- a/launcher/bbport_i18n.py
++++ b/launcher/bbport_i18n.py
+@@ -12,6 +12,26 @@ EN = {
+     "Остановить": "Stop",
+     "Настройки": "Settings",
+     "Журнал": "Log",
++    "Обновления": "Updates",
++    "Обновления Linux": "Linux updates",
++    "Проверка обновлений": "Update check",
++    "Нажмите «Проверить»": "Press Check",
++    "Проверить": "Check",
++    "Проверка GitHub…": "Checking GitHub…",
++    "Проверка не удалась: {}": "Update check failed: {}",
++    "Доступна версия {} (установлена {})": "Version {} is available ({} installed)",
++    "Установлена последняя версия {}": "Latest version {} is installed",
++    "Установить обновление": "Install update",
++    "Обновление собирает последнюю Linux-версию из исходников и перезапускает лаунчер после успешной сборки.":
++        "The update builds the latest Linux release from source and restarts the launcher after a successful build.",
++    "Обновления недоступны: bbport-update не найден": "Updates unavailable: bbport-update was not found",
++    "Установить обновление?": "Install update?",
++    "Будет собрана версия {}. Лаунчер закроется и перезапустится после успешной сборки.":
++        "Version {} will be built. The launcher will close and restart after a successful build.",
++    "Отмена": "Cancel",
++    "Установить": "Install",
++    "Обновление запущено: {}": "Update started: {}",
++    "Не удалось начать обновление: {}": "Could not start update: {}",
+     "Не удалось запустить: {}": "Could not start: {}",
+     "\n— игра завершилась (код {}) —\n": "\n— the game exited (code {}) —\n",
+     # Launcher language
+diff --git a/launcher/bbport_launcher.py b/launcher/bbport_launcher.py
+index 62d2be0..3cd155e 100755
+--- a/launcher/bbport_launcher.py
++++ b/launcher/bbport_launcher.py
+@@ -17,6 +17,8 @@ import sys
+ import threading
+ from pathlib import Path
+ import bbport_linux_online as online
++import bbport_linux_update as updater
++import bbport_desktop
+ from bbport_assets import fsr411_problem
+ from bbport_i18n import language, set_language, tr
+ 
+@@ -309,7 +311,11 @@ class LauncherWindow(Adw.ApplicationWindow):
+         self.stream = None
+         self.run_log = None  # <saves folder>/last_run.log: the game's output, as the Windows launcher keeps it
+         self.party = None  # SuperMedo Server's answer about this account's party (party_act)
++        self.update_release = None
++        bbport_desktop.ensure_desktop_entry(PORT_DIR)
+         self.build()
++        if (Path.home() / ".local/bin/bbport-update").is_file():
++            GLib.idle_add(self.on_check_updates, None)
+         self.connect("close-request", self.on_close)
+         # While the Online page is shown: friends who join or leave the party show up by themselves.
+         GLib.timeout_add_seconds(15, self.poll_party)
+@@ -339,6 +345,8 @@ class LauncherWindow(Adw.ApplicationWindow):
+                                         "network-workgroup-symbolic")
+         self.stack.add_titled_with_icon(self.build_log_page(), "log", tr("Журнал"),
+                                         "utilities-terminal-symbolic")
++        self.stack.add_titled_with_icon(self.build_update_page(), "update", tr("Обновления"),
++                                        "software-update-available-symbolic")
+         self.log_view.get_buffer().set_text(log_text)
+         self.update_launch_button()
+         self.update_game_status()
+@@ -355,6 +363,83 @@ class LauncherWindow(Adw.ApplicationWindow):
+         self.launch_button.remove_css_class("destructive-action" if not running else "suggested-action")
+         self.launch_button.add_css_class("destructive-action" if running else "suggested-action")
+ 
++    # --- native Linux updates -------------------------------------------------------------
++
++    def build_update_page(self):
++        page = Adw.PreferencesPage()
++        group = Adw.PreferencesGroup(title=tr("Обновления Linux"))
++        self.update_status = Adw.ActionRow(title=tr("Проверка обновлений"),
++                                           subtitle=tr("Нажмите «Проверить»"))
++        self.update_check_button = text_button(tr("Проверить"), self.on_check_updates)
++        self.update_status.add_suffix(self.update_check_button)
++        group.add(self.update_status)
++        self.update_install_button = Gtk.Button(label=tr("Установить обновление"),
++                                                sensitive=False, valign=Gtk.Align.CENTER)
++        self.update_install_button.connect("clicked", self.on_install_update)
++        group.add(self.update_install_button)
++        note = Gtk.Label(
++            label=tr("Обновление собирает последнюю Linux-версию из исходников и "
++                     "перезапускает лаунчер после успешной сборки."),
++            wrap=True, xalign=0)
++        group.add(note)
++        page.add(group)
++        if not (Path.home() / ".local/bin/bbport-update").is_file():
++            self.update_status.set_subtitle(tr("Обновления недоступны: bbport-update не найден"))
++            self.update_check_button.set_sensitive(False)
++        return page
++
++    def on_check_updates(self, _button):
++        if not hasattr(self, "update_check_button"):
++            return False
++        self.update_check_button.set_sensitive(False)
++        self.update_status.set_subtitle(tr("Проверка GitHub…"))
++
++        def done(result):
++            self.update_check_button.set_sensitive(True)
++            if isinstance(result, Exception):
++                self.update_status.set_subtitle(tr("Проверка не удалась: {}").format(result))
++                return
++            self.update_release = result
++            if result["available"]:
++                self.update_status.set_subtitle(
++                    tr("Доступна версия {} (установлена {})").format(
++                        result["tag"], result["current"]))
++                self.update_install_button.set_sensitive(True)
++            else:
++                self.update_status.set_subtitle(
++                    tr("Установлена последняя версия {}").format(result["tag"]))
++                self.update_install_button.set_sensitive(False)
++
++        run_in_background(lambda: updater.check(DATA_DIR), done)
++        return False
++
++    def on_install_update(self, _button):
++        if not self.update_release or self.process:
++            return
++        dialog = Adw.MessageDialog(
++            self, heading=tr("Установить обновление?"),
++            body=tr("Будет собрана версия {}. Лаунчер закроется и "
++                     "перезапустится после успешной сборки.").format(
++                         self.update_release["tag"]))
++        dialog.add_response("cancel", tr("Отмена"))
++        dialog.add_response("install", tr("Установить"))
++        dialog.set_default_response("install")
++        dialog.set_close_response("cancel")
++
++        def answered(_dialog, response):
++            if response != "install":
++                return
++            try:
++                pid, log = updater.start_update(DATA_DIR, os.getpid())
++                self.append_log(tr("Обновление запущено: {}").format(log))
++                self.close()
++            except Exception as error:
++                self.update_status.set_subtitle(
++                    tr("Не удалось начать обновление: {}").format(error))
++
++        dialog.connect("response", answered)
++        dialog.present()
++
+     # --- settings page -------------------------------------------------------------------
+ 
+     def build_settings_page(self):
+diff --git a/launcher/bbport_linux_update.py b/launcher/bbport_linux_update.py
+new file mode 100644
+index 0000000..c14d13e
+--- /dev/null
++++ b/launcher/bbport_linux_update.py
+@@ -0,0 +1,52 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++"""Native Linux release checks and detached update starts."""
++import json
++import os
++import shutil
++import subprocess
++import urllib.request
++from pathlib import Path
++
++RELEASES_API = "https://api.github.com/repos/Supermedo/bloodborne_pc/releases/latest"
++
++
++def current_version(data_dir):
++    try:
++        return (Path(data_dir) / "version").read_text(encoding="utf-8").strip() or "unknown"
++    except OSError:
++        return "unknown"
++
++
++def latest_release(timeout=15):
++    request = urllib.request.Request(
++        RELEASES_API, headers={"Accept": "application/vnd.github+json",
++                               "User-Agent": "bbport-linux-launcher"})
++    with urllib.request.urlopen(request, timeout=timeout) as response:
++        release = json.load(response)
++    if release.get("draft") or release.get("prerelease") or not release.get("tag_name"):
++        raise RuntimeError("GitHub has no stable release available")
++    return {"tag": str(release["tag_name"]),
++            "name": str(release.get("name") or release["tag_name"]),
++            "url": str(release.get("html_url") or "")}
++
++
++def check(data_dir):
++    release = latest_release()
++    release["current"] = current_version(data_dir)
++    release["available"] = release["current"] in ("", "unknown") or release["tag"] != release["current"]
++    return release
++
++
++def start_update(data_dir, parent_pid):
++    updater = shutil.which("bbport-update") or str(Path.home() / ".local/bin/bbport-update")
++    if not Path(updater).is_file():
++        raise RuntimeError("bbport-update is not installed")
++    log = Path(data_dir) / "update.log"
++    log.parent.mkdir(parents=True, exist_ok=True)
++    stream = open(log, "a", encoding="utf-8")
++    process = subprocess.Popen(
++        [updater, "--parent-pid", str(parent_pid), "--restart"],
++        stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT,
++        start_new_session=True, close_fds=True)
++    stream.close()
++    return process.pid, log

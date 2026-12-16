@@ -81,12 +81,12 @@ gi.require_version("Adw", "1")
     esac
 }
 
-patch_linux_build() {
-    local patch_file="$self_dir/patches-linux-port.patch"
+apply_patch_file() {
+    local patch_name="$1" patch_file="$self_dir/$1"
     if [[ ! -f "$patch_file" ]]; then
-        patch_file="$install_root/.cache/patches-linux-port.patch"
+        patch_file="$install_root/.cache/$1"
         mkdir -p "$(dirname "$patch_file")"
-        curl -fsSL "$raw_base/patches-linux-port.patch" -o "$patch_file"
+        curl -fsSL "$raw_base/$patch_name" -o "$patch_file"
     fi
     if git -C "$source_dir" apply --reverse --check "$patch_file" >/dev/null 2>&1; then
         return
@@ -94,6 +94,11 @@ patch_linux_build() {
     git -C "$source_dir" apply --check "$patch_file" ||
         die "Linux portability patch does not apply to upstream release"
     git -C "$source_dir" apply "$patch_file"
+}
+
+patch_linux_build() {
+    apply_patch_file patches-linux-port.patch
+    apply_patch_file patches-launcher-update.patch
 }
 
 checkout_latest() {
@@ -132,6 +137,7 @@ install_wrappers() {
 set -euo pipefail
 export BB_DATA_DIR=${install_root@Q}
 export BB_FSR4_DIR=${asset_dir@Q}
+export BBPORT_EXEC=${bin_dir@Q}/bbport
 cd ${source_dir@Q}
 exec python3 launcher/bbport_launcher.py "\$@"
 EOF
@@ -142,15 +148,6 @@ EOF
         curl -fsSL "$raw_base/bbport-updater.sh" -o "$bin_dir/bbport-update"
     fi
     chmod 755 "$bin_dir/bbport-update"
-    cat > "$HOME/.local/share/applications/io.github.bbport.Launcher.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Bloodborne BB Port
-Comment=Bloodborne PC Linux port
-Exec=$bin_dir/bbport
-Terminal=false
-Categories=Game;
-EOF
 }
 
 main() {
