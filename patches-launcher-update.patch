@@ -99,7 +99,7 @@ index 8c77815..20e9e86 100644
      "\n— игра завершилась (код {}) —\n": "\n— the game exited (code {}) —\n",
      # Launcher language
 diff --git a/launcher/bbport_launcher.py b/launcher/bbport_launcher.py
-index 62d2be0..8645eb3 100755
+index 62d2be0..6442dd6 100755
 --- a/launcher/bbport_launcher.py
 +++ b/launcher/bbport_launcher.py
 @@ -17,6 +17,8 @@ import sys
@@ -110,7 +110,7 @@ index 62d2be0..8645eb3 100755
 +import bbport_desktop
  from bbport_assets import fsr411_problem
  from bbport_i18n import language, set_language, tr
- 
+
 @@ -300,7 +302,7 @@ class FolderList:
 
  class LauncherWindow(Adw.ApplicationWindow):
@@ -144,7 +144,7 @@ index 62d2be0..8645eb3 100755
 @@ -355,6 +363,152 @@ class LauncherWindow(Adw.ApplicationWindow):
          self.launch_button.remove_css_class("destructive-action" if not running else "suggested-action")
          self.launch_button.add_css_class("destructive-action" if running else "suggested-action")
- 
+
 +    # --- native Linux updates -------------------------------------------------------------
 +
 +    def build_maintenance_page(self):
@@ -168,10 +168,10 @@ index 62d2be0..8645eb3 100755
 +            wrap=True, xalign=0)
 +        group.add(note)
 +        page.add(group)
-+        description = Gtk.Label(
-+            label=tr("Выберите собственные Windows DLL AMD FidelityFX. Они используются только "
-+                     "локально для создания Linux-ассетов FSR 4.1.1 или 4.1.2."),
-+            wrap=True, xalign=0, margin_top=4, margin_bottom=8)
++        description = Adw.PreferencesGroup()
++        description.set_description(
++            tr("Выберите собственные Windows DLL AMD FidelityFX. Они используются только "
++               "локально для создания Linux-ассетов FSR 4.1.1 или 4.1.2."))
 +        page.add(description)
 +        self.fsr_asset_rows = {}
 +        self.fsr_asset_status = Adw.ActionRow(
@@ -292,7 +292,7 @@ index 62d2be0..8645eb3 100755
 +        dialog.present()
 +
      # --- settings page -------------------------------------------------------------------
- 
+
      def build_settings_page(self):
 diff --git a/launcher/bbport_linux_update.py b/launcher/bbport_linux_update.py
 new file mode 100644
