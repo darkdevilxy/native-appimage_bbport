@@ -82,11 +82,15 @@ gi.require_version("Adw", "1")
 }
 
 apply_patch_file() {
-    local patch_name="$1" patch_file="$self_dir/$1"
-    if [[ ! -f "$patch_file" ]]; then
+    local patch_name="$1" patch_file
+    if [[ -n "$self_dir" && -f "$self_dir/$1" ]]; then
+        patch_file="$self_dir/$1"
+    else
         patch_file="$install_root/.cache/$1"
         mkdir -p "$(dirname "$patch_file")"
-        curl -fsSL "$raw_base/$patch_name" -o "$patch_file"
+        if [[ ! -f "$patch_file" ]]; then
+            curl -fsSL "$raw_base/$patch_name" -o "$patch_file"
+        fi
     fi
     if git -C "$source_dir" apply --reverse --check "$patch_file" >/dev/null 2>&1; then
         return
