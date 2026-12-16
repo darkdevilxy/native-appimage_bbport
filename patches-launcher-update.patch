@@ -49,10 +49,10 @@ index 0000000..28719cc
 +        # A missing desktop environment must not prevent the game launcher from opening.
 +        pass
 diff --git a/launcher/bbport_i18n.py b/launcher/bbport_i18n.py
-index 8c77815..20e9e86 100644
+index 8c77815..2f03e8c 100644
 --- a/launcher/bbport_i18n.py
 +++ b/launcher/bbport_i18n.py
-@@ -12,6 +12,45 @@ EN = {
+@@ -12,6 +12,51 @@ EN = {
      "Остановить": "Stop",
      "Настройки": "Settings",
      "Журнал": "Log",
@@ -91,6 +91,12 @@ index 8c77815..20e9e86 100644
 +    "Создать ассеты": "Create assets",
 +    "Записать набор FSR {}": "Write the FSR {} set",
 +    "Создать": "Create",
++    "Официальные AMD DLL": "Official AMD DLLs",
++    "Скачать SDK 2.4 и создать ассеты автоматически":
++        "Download SDK 2.4 and create assets automatically",
++    "Скачать и создать": "Download and create",
++    "Скачивание AMD DLL и генерация FSR 4.1.2…":
++        "Downloading AMD DLLs and generating FSR 4.1.2…",
 +    "Выберите Windows DLL": "Choose Windows DLL",
 +    "Выберите обе DLL перед генерацией": "Choose both DLLs before generating",
 +    "Генерация FSR {} запущена…": "FSR {} generation started…",
@@ -99,7 +105,7 @@ index 8c77815..20e9e86 100644
      "\n— игра завершилась (код {}) —\n": "\n— the game exited (code {}) —\n",
      # Launcher language
 diff --git a/launcher/bbport_launcher.py b/launcher/bbport_launcher.py
-index 62d2be0..6442dd6 100755
+index 62d2be0..96348d1 100755
 --- a/launcher/bbport_launcher.py
 +++ b/launcher/bbport_launcher.py
 @@ -17,6 +17,8 @@ import sys
@@ -141,7 +147,7 @@ index 62d2be0..6442dd6 100755
          self.log_view.get_buffer().set_text(log_text)
          self.update_launch_button()
          self.update_game_status()
-@@ -355,6 +363,152 @@ class LauncherWindow(Adw.ApplicationWindow):
+@@ -355,6 +363,177 @@ class LauncherWindow(Adw.ApplicationWindow):
          self.launch_button.remove_css_class("destructive-action" if not running else "suggested-action")
          self.launch_button.add_css_class("destructive-action" if running else "suggested-action")
 
@@ -198,6 +204,14 @@ index 62d2be0..6442dd6 100755
 +            generate.connect("clicked", lambda _button, v=version: self.on_generate_fsr(v))
 +            generate_row.add_suffix(generate)
 +            assets.add(generate_row)
++            if version == "4.1.2":
++                fetch_row = Adw.ActionRow(
++                    title=tr("Официальные AMD DLL"),
++                    subtitle=tr("Скачать SDK 2.4 и создать ассеты автоматически"))
++                fetch = Gtk.Button(label=tr("Скачать и создать"), valign=Gtk.Align.CENTER)
++                fetch.connect("clicked", self.on_fetch_fsr412)
++                fetch_row.add_suffix(fetch)
++                assets.add(fetch_row)
 +            page.add(assets)
 +        if not (Path.home() / ".local/bin/bbport-update").is_file():
 +            self.update_status.set_subtitle(tr("Обновления недоступны: bbport-update не найден"))
@@ -238,6 +252,23 @@ index 62d2be0..6442dd6 100755
 +
 +        run_in_background(
 +            lambda: updater.generate_assets(PORT_DIR, DATA_DIR, version, upscaler, loader), done)
++
++    def on_fetch_fsr412(self, _button):
++        self.fsr_asset_status.set_subtitle(tr("Скачивание AMD DLL и генерация FSR 4.1.2…"))
++
++        def done(result):
++            if isinstance(result, Exception):
++                self.fsr_asset_status.set_subtitle(str(result))
++                return
++            self.settings["fsr_4.1.2_upscaler"] = result["upscaler"]
++            self.settings["fsr_4.1.2_loader"] = result["loader"]
++            self.store()
++            self.fsr_asset_rows["fsr_4.1.2_upscaler"].set_subtitle(result["upscaler"])
++            self.fsr_asset_rows["fsr_4.1.2_loader"].set_subtitle(result["loader"])
++            self.fsr_asset_status.set_subtitle(
++                tr("Ассеты FSR 4.1.2 готовы; перезапустите игру"))
++
++        run_in_background(lambda: updater.fetch_and_generate_fsr412(PORT_DIR, DATA_DIR), done)
 +
 +    def on_check_updates(self, _button):
 +        if not hasattr(self, "update_check_button"):
@@ -296,13 +327,14 @@ index 62d2be0..6442dd6 100755
      def build_settings_page(self):
 diff --git a/launcher/bbport_linux_update.py b/launcher/bbport_linux_update.py
 new file mode 100644
-index 0000000..7d5b82d
+index 0000000..3882609
 --- /dev/null
 +++ b/launcher/bbport_linux_update.py
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,136 @@
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +"""Native Linux release checks and detached update starts."""
 +import json
++import hashlib
 +import os
 +import shutil
 +import subprocess
@@ -310,6 +342,24 @@ index 0000000..7d5b82d
 +from pathlib import Path
 +
 +RELEASES_API = "https://api.github.com/repos/Supermedo/bloodborne_pc/releases/latest"
++FSR412_FILES = {
++    "upscaler": (
++        "amd_fidelityfx_upscaler_dx12.dll",
++        "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/"
++        "FidelityFX-SDK/v2.4.0/Kits/FidelityFX/signedbin/"
++        "amd_fidelityfx_upscaler_dx12.dll",
++        57664272,
++        "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",
++    ),
++    "loader": (
++        "amd_fidelityfx_loader_dx12.dll",
++        "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/"
++        "FidelityFX-SDK/v2.4.0/Kits/FidelityFX/signedbin/"
++        "amd_fidelityfx_loader_dx12.dll",
++        39184,
++        "f1afee09dd3bcded005c722b1e94befb3ee3f9e6",
++    ),
++}
 +
 +
 +def current_version(data_dir):
@@ -382,6 +432,41 @@ index 0000000..7d5b82d
 +        detail = output[-1] if output else "asset generation failed"
 +        raise RuntimeError(f"FSR {version}: {detail}")
 +    return result.stdout.strip() or f"FSR {version} assets generated"
++
++
++def fetch_fsr412_dlls(data_dir):
++    """Fetch and verify the official AMD FidelityFX SDK 2.4 DX12 binaries."""
++    target = Path(data_dir) / "assets" / "fsr4_sdk_2.4"
++    target.mkdir(parents=True, exist_ok=True)
++    paths = {}
++    for kind, (name, url, expected_size, expected_hash) in FSR412_FILES.items():
++        destination = target / name
++        request = urllib.request.Request(url, headers={"User-Agent": "bbport-fsr4-assets"})
++        temporary = destination.with_name(destination.name + ".part")
++        digest = hashlib.sha256()
++        size = 0
++        with urllib.request.urlopen(request, timeout=120) as response, \
++                temporary.open("wb") as output:
++            while True:
++                block = response.read(1024 * 1024)
++                if not block:
++                    break
++                output.write(block)
++                digest.update(block)
++                size += len(block)
++        if size != expected_size or digest.hexdigest() != expected_hash:
++            temporary.unlink(missing_ok=True)
++            raise RuntimeError(f"verification failed for {name}")
++        temporary.replace(destination)
++        paths[kind] = str(destination)
++    return paths
++
++
++def fetch_and_generate_fsr412(port_dir, data_dir):
++    paths = fetch_fsr412_dlls(data_dir)
++    message = generate_assets(port_dir, data_dir, "4.1.2",
++                              paths["upscaler"], paths["loader"])
++    return {"message": message, **paths}
 diff --git a/launcher/io.github.bbport.Launcher.desktop.in b/launcher/io.github.bbport.Launcher.desktop.in
 index 8c61fab..a1cd61c 100644
 --- a/launcher/io.github.bbport.Launcher.desktop.in
