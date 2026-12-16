@@ -49,10 +49,10 @@ index 0000000..28719cc
 +        # A missing desktop environment must not prevent the game launcher from opening.
 +        pass
 diff --git a/launcher/bbport_i18n.py b/launcher/bbport_i18n.py
-index 8c77815..d36d684 100644
+index 8c77815..6142a65 100644
 --- a/launcher/bbport_i18n.py
 +++ b/launcher/bbport_i18n.py
-@@ -12,6 +12,42 @@ EN = {
+@@ -12,6 +12,44 @@ EN = {
      "Остановить": "Stop",
      "Настройки": "Settings",
      "Журнал": "Log",
@@ -88,6 +88,8 @@ index 8c77815..d36d684 100644
 +    "Скачать и создать": "Download and create",
 +    "Скачивание AMD DLL и генерация FSR 4.1.2…":
 +        "Downloading AMD DLLs and generating FSR 4.1.2…",
++    "Генерация ассетов": "Asset generation",
++    "Выберите DLL и создайте нужный набор": "Choose DLLs and create the required set",
 +    "Выберите Windows DLL": "Choose Windows DLL",
 +    "Выберите обе DLL перед генерацией": "Choose both DLLs before generating",
 +    "Генерация FSR {} запущена…": "FSR {} generation started…",
