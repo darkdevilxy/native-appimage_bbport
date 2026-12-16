@@ -109,6 +109,11 @@ checkout_latest() {
         rm -rf "$source_dir"
         git clone --recursive --branch "$tag" "$upstream_repo" "$source_dir"
     else
+        # The Linux and launcher changes are maintained as patches. Remove a partial
+        # previous application and generated build files before applying them again.
+        # Persistent FSR assets live outside this checkout and are not affected.
+        git -C "$source_dir" reset --hard HEAD >/dev/null
+        git -C "$source_dir" clean -fd >/dev/null
         git -C "$source_dir" fetch --tags --force origin
         git -C "$source_dir" checkout --force "$tag"
         git -C "$source_dir" submodule update --init --recursive
