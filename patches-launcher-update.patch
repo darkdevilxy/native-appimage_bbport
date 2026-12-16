@@ -500,7 +500,7 @@ index 8c61fab..a1cd61c 100644
  Exec=@LAUNCHER@
  Icon=applications-games
 diff --git a/tools/fsr4cap/build_assets.sh b/tools/fsr4cap/build_assets.sh
-index c0f0793..ae33671 100755
+index c0f0793..b32b39b 100755
 --- a/tools/fsr4cap/build_assets.sh
 +++ b/tools/fsr4cap/build_assets.sh
 @@ -20,6 +20,14 @@ upscaler=$(realpath "${1:?upscaler DLL}")
@@ -518,7 +518,7 @@ index c0f0793..ae33671 100755
  export FSR_VERSION=${FSR_VERSION:-4.1.1}
  case $FSR_VERSION in
      4.1.1) set_dir=fsr4_411 upscaler_name=fsr411 ;;
-@@ -29,7 +37,11 @@ esac
+@@ -29,7 +37,14 @@ esac
  
  if [[ -z ${BB_FSR4CAP_SHELL:-} ]] && command -v nix-shell >/dev/null; then
      exec env BB_FSR4CAP_SHELL=1 nix-shell -p pkgsCross.mingwW64.buildPackages.gcc cmake ninja gcc \
@@ -526,12 +526,15 @@ index c0f0793..ae33671 100755
 +        python3 spirv-tools umu-launcher git mesa libdrm vulkan-loader \
 +        llvmPackages.libllvm zlib --run \
 +        "TMPDIR=/tmp TEMP=/tmp TEMPDIR=/tmp \
++         PRESSURE_VESSEL_FILESYSTEMS_RO=/usr/lib64:/usr/lib:/usr/share/vulkan:/usr/share/glvnd:/usr/share/drirc.d \
++         VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.x86_64.json \
++         MESA_LOADER_DRIVER_OVERRIDE=radeonsi \
 +         LD_LIBRARY_PATH=/usr/lib64:/usr/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH} \
 +         FSR_VERSION=$FSR_VERSION bash $(printf %q "$0") $(printf %q "$upscaler") $(printf %q "$loader")"
  fi
  
  # dxil-spirv: DXIL -> SPIR-V as vkd3d-proton translates it.
-@@ -41,7 +53,7 @@ if [[ ! -x $dx/build/dxil-spirv ]]; then
+@@ -41,7 +56,7 @@ if [[ ! -x $dx/build/dxil-spirv ]]; then
      git -C "$dx" submodule update -q --init --recursive
      git -C "$dx" apply "$PWD/tools/fsr4cap/dxil-spirv-class-bindings.patch"
      cmake -S "$dx" -B "$dx/build" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
@@ -541,10 +544,10 @@ index c0f0793..ae33671 100755
  
  # FidelityFX API headers (MIT), for fsr4cap.exe.
 diff --git a/tools/fsr4cap/capture_all.sh b/tools/fsr4cap/capture_all.sh
-index 8a82277..447edb4 100755
+index 8a82277..d336828 100755
 --- a/tools/fsr4cap/capture_all.sh
 +++ b/tools/fsr4cap/capture_all.sh
-@@ -7,16 +7,56 @@
+@@ -7,16 +7,65 @@
  set -euo pipefail
  R=$(realpath "$1")
  export WINEPREFIX=$R/pfx GAMEID=umu-fsr4cap WINEDEBUG=-all
@@ -593,13 +596,22 @@ index 8a82277..447edb4 100755
  # set VKD3D_DISABLE_EXTENSIONS yourself (even empty) to keep your own list.
  export VKD3D_DISABLE_EXTENSIONS=${VKD3D_DISABLE_EXTENSIONS-VK_KHR_cooperative_matrix,VK_NV_cooperative_matrix2,VK_EXT_shader_float8,VK_KHR_shader_bfloat16}
  version=${FSR_VERSION:-4.1.1}
++capture_timeout=${FSR4CAP_TIMEOUT:-120}
 +capture_index=0
  record() { # record <render WxH> <output WxH>
 +    ((capture_index += 1))
 +    echo "FSR capture $capture_index/20: $1 -> $2"
      rm -rf "$R/capture_$1_$2"
 -    umu-run "$R/fsr4cap.exe" "$version" "$1" "$2" 3 > "$R/umu.log" 2>&1 || true
-+    "$UMU_RUN" "$R/fsr4cap.exe" "$version" "$1" "$2" 3 > "$R/umu.log" 2>&1 || true
++    if ! timeout --foreground "$capture_timeout" "$UMU_RUN" \
++        "$R/fsr4cap.exe" "$version" "$1" "$2" 3 > "$R/umu.log" 2>&1; then
++        echo "FSR capture $capture_index/20 failed or timed out after ${capture_timeout}s" >&2
++        return 1
++    fi
++    if [[ ! -s $R/fsr4cap.log ]]; then
++        echo "FSR capture produced no fsr4cap.log" >&2
++        return 1
++    fi
      printf '%-9s <- %-9s %s\n' "$2" "$1" "$(tail -1 "$R/fsr4cap.log")"
  }
  for out in 1920x1080 2560x1440 3840x2160; do
