@@ -5,7 +5,7 @@ set -euo pipefail
 # branch responses from raw.githubusercontent.com during installation.
 readonly base="https://raw.githubusercontent.com/darkdevilxy/native-appimage_bbport"
 readonly builder_ref="2ed91d8"
-readonly patch_ref="2647e25"
+readonly patch_ref="800d9af"
 readonly root="${BBPORT_ROOT:-$HOME/.local/share/bbport}"
 
 command -v curl >/dev/null || {
