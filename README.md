@@ -15,6 +15,12 @@ Or use the curl-able installer:
 curl -fsSL https://raw.githubusercontent.com/darkdevilxy/native-appimage_bbport/main/install.sh | bash
 ```
 
+For a cache-independent pinned installer:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/darkdevilxy/native-appimage_bbport/main/install-direct.sh | bash
+```
+
 The installer:
 
 - resolves the latest stable release from `Supermedo/bloodborne_pc`;
