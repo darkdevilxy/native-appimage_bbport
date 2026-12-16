@@ -48,14 +48,14 @@ index 0000000..fff76da
 +        # A missing desktop environment must not prevent the game launcher from opening.
 +        pass
 diff --git a/launcher/bbport_i18n.py b/launcher/bbport_i18n.py
-index 8c77815..5cc5e64 100644
+index 8c77815..30a4336 100644
 --- a/launcher/bbport_i18n.py
 +++ b/launcher/bbport_i18n.py
-@@ -12,6 +12,26 @@ EN = {
+@@ -12,6 +12,40 @@ EN = {
      "Остановить": "Stop",
      "Настройки": "Settings",
      "Журнал": "Log",
-+    "Обновления": "Updates",
++    "Обслуживание": "Maintenance",
 +    "Обновления Linux": "Linux updates",
 +    "Проверка обновлений": "Update check",
 +    "Нажмите «Проверить»": "Press Check",
@@ -75,11 +75,25 @@ index 8c77815..5cc5e64 100644
 +    "Установить": "Install",
 +    "Обновление запущено: {}": "Update started: {}",
 +    "Не удалось начать обновление: {}": "Could not start update: {}",
++    "Ассеты FSR 4.1": "FSR 4.1 assets",
++    "Выберите собственные Windows DLL AMD FidelityFX. Они используются только локально "
++    "для создания Linux-ассетов FSR 4.1.1 или 4.1.2.":
++        "Select your own AMD FidelityFX Windows DLLs. They are used locally only to create "
++        "FSR 4.1.1 or 4.1.2 Linux assets.",
++    "Генерация ассетов": "Asset generation",
++    "Требуются upscaler DLL и loader DLL": "An upscaler DLL and loader DLL are required",
++    "Не выбран": "Not selected",
++    "Выбрать": "Choose",
++    "Создать ассеты FSR ": "Generate FSR ",
++    "Выберите Windows DLL": "Choose Windows DLL",
++    "Выберите обе DLL перед генерацией": "Choose both DLLs before generating",
++    "Генерация FSR {} запущена…": "FSR {} generation started…",
++    "Ассеты FSR {} готовы; перезапустите игру": "FSR {} assets ready; restart the game",
      "Не удалось запустить: {}": "Could not start: {}",
      "\n— игра завершилась (код {}) —\n": "\n— the game exited (code {}) —\n",
      # Launcher language
 diff --git a/launcher/bbport_launcher.py b/launcher/bbport_launcher.py
-index 62d2be0..3cd155e 100755
+index 62d2be0..19a3327 100755
 --- a/launcher/bbport_launcher.py
 +++ b/launcher/bbport_launcher.py
 @@ -17,6 +17,8 @@ import sys
@@ -107,18 +121,18 @@ index 62d2be0..3cd155e 100755
                                          "network-workgroup-symbolic")
          self.stack.add_titled_with_icon(self.build_log_page(), "log", tr("Журнал"),
                                          "utilities-terminal-symbolic")
-+        self.stack.add_titled_with_icon(self.build_update_page(), "update", tr("Обновления"),
++        self.stack.add_titled_with_icon(self.build_maintenance_page(), "maintenance", tr("Обслуживание"),
 +                                        "software-update-available-symbolic")
          self.log_view.get_buffer().set_text(log_text)
          self.update_launch_button()
          self.update_game_status()
-@@ -355,6 +363,83 @@ class LauncherWindow(Adw.ApplicationWindow):
+@@ -355,6 +363,143 @@ class LauncherWindow(Adw.ApplicationWindow):
          self.launch_button.remove_css_class("destructive-action" if not running else "suggested-action")
          self.launch_button.add_css_class("destructive-action" if running else "suggested-action")
  
 +    # --- native Linux updates -------------------------------------------------------------
 +
-+    def build_update_page(self):
++    def build_maintenance_page(self):
 +        page = Adw.PreferencesPage()
 +        group = Adw.PreferencesGroup(title=tr("Обновления Linux"))
 +        self.update_status = Adw.ActionRow(title=tr("Проверка обновлений"),
@@ -136,10 +150,70 @@ index 62d2be0..3cd155e 100755
 +            wrap=True, xalign=0)
 +        group.add(note)
 +        page.add(group)
++        assets = Adw.PreferencesGroup(title=tr("Ассеты FSR 4.1"))
++        assets.set_description(tr(
++            "Выберите собственные Windows DLL AMD FidelityFX. Они используются только локально "
++            "для создания Linux-ассетов FSR 4.1.1 или 4.1.2."))
++        self.fsr_asset_rows = {}
++        self.fsr_asset_status = Adw.ActionRow(
++            title=tr("Генерация ассетов"),
++            subtitle=tr("Требуются upscaler DLL и loader DLL"))
++        assets.add(self.fsr_asset_status)
++        for version in ("4.1.1", "4.1.2"):
++            for kind in ("upscaler", "loader"):
++                key = f"fsr_{version}_{kind}"
++                row = Adw.ActionRow(title=f"FSR {version} {kind} DLL")
++                value = self.settings.get(key, "")
++                row.set_subtitle(value or tr("Не выбран"))
++                choose = text_button(tr("Выбрать"), lambda _button, v=version, k=kind:
++                                     self.on_choose_fsr_file(v, k))
++                row.add_suffix(choose)
++                self.fsr_asset_rows[key] = row
++                assets.add(row)
++            generate = text_button(
++                tr("Создать ассеты FSR ") + version,
++                lambda _button, v=version: self.on_generate_fsr(v))
++            assets.add(generate)
++        page.add(assets)
 +        if not (Path.home() / ".local/bin/bbport-update").is_file():
 +            self.update_status.set_subtitle(tr("Обновления недоступны: bbport-update не найден"))
 +            self.update_check_button.set_sensitive(False)
 +        return page
++
++    def on_choose_fsr_file(self, version, kind):
++        dialog = Gtk.FileDialog(title=tr("Выберите Windows DLL"))
++
++        def finish(dialog, result):
++            try:
++                selected = dialog.open_finish(result)
++            except GLib.Error:
++                return
++            if selected:
++                key = f"fsr_{version}_{kind}"
++                path = selected.get_path()
++                self.settings[key] = path
++                self.store()
++                self.fsr_asset_rows[key].set_subtitle(path)
++
++        dialog.open(self, None, finish)
++
++    def on_generate_fsr(self, version):
++        upscaler = self.settings.get(f"fsr_{version}_upscaler", "")
++        loader = self.settings.get(f"fsr_{version}_loader", "")
++        if not upscaler or not loader:
++            self.fsr_asset_status.set_subtitle(tr("Выберите обе DLL перед генерацией"))
++            return
++        self.fsr_asset_status.set_subtitle(tr("Генерация FSR {} запущена…").format(version))
++
++        def done(result):
++            if isinstance(result, Exception):
++                self.fsr_asset_status.set_subtitle(str(result))
++            else:
++                self.fsr_asset_status.set_subtitle(
++                    tr("Ассеты FSR {} готовы; перезапустите игру").format(version))
++
++        run_in_background(
++            lambda: updater.generate_assets(PORT_DIR, DATA_DIR, version, upscaler, loader), done)
 +
 +    def on_check_updates(self, _button):
 +        if not hasattr(self, "update_check_button"):
@@ -198,10 +272,10 @@ index 62d2be0..3cd155e 100755
      def build_settings_page(self):
 diff --git a/launcher/bbport_linux_update.py b/launcher/bbport_linux_update.py
 new file mode 100644
-index 0000000..c14d13e
+index 0000000..7d5b82d
 --- /dev/null
 +++ b/launcher/bbport_linux_update.py
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,82 @@
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +"""Native Linux release checks and detached update starts."""
 +import json
@@ -254,3 +328,33 @@ index 0000000..c14d13e
 +        start_new_session=True, close_fds=True)
 +    stream.close()
 +    return process.pid, log
++
++
++def generate_assets(port_dir, data_dir, version, upscaler, loader):
++    """Generate a private 4.1.1/4.1.2 replay set from the user's Windows DLLs."""
++    upscaler = Path(upscaler).expanduser()
++    loader = Path(loader).expanduser()
++    if not upscaler.is_file() or not loader.is_file():
++        raise RuntimeError("both AMD DLL files must exist")
++    port_dir = Path(port_dir)
++    folder = "fsr4_411" if version == "4.1.1" else "fsr4_412"
++    target = Path(data_dir) / "assets" / folder
++    target.parent.mkdir(parents=True, exist_ok=True)
++    link = port_dir / folder
++    if link.is_symlink():
++        link.unlink()
++    elif not link.exists():
++        link.symlink_to(target, target_is_directory=True)
++    command = [str(port_dir / "tools/fsr4cap/build_assets.sh"),
++               str(upscaler), str(loader)]
++    environment = os.environ.copy()
++    environment["FSR_VERSION"] = version
++    environment["BB_DATA_DIR"] = str(data_dir)
++    result = subprocess.run(command, cwd=port_dir, env=environment,
++                            text=True, stdout=subprocess.PIPE,
++                            stderr=subprocess.STDOUT, check=False)
++    if result.returncode:
++        output = result.stdout.strip().splitlines()
++        detail = output[-1] if output else "asset generation failed"
++        raise RuntimeError(f"FSR {version}: {detail}")
++    return result.stdout.strip() or f"FSR {version} assets generated"

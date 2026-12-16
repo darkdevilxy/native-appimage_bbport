@@ -34,3 +34,8 @@ for example:
 ```bash
 BB_BUILD_JOBS=8 bbport-update
 ```
+
+The launcher's **Maintenance** tab also provides optional FSR 4.1 asset generation.
+Select the AMD Windows upscaler and loader DLLs for FSR 4.1.1 or 4.1.2, then start
+generation. The DLLs remain user-provided and are not uploaded or committed; generated
+assets are stored under `~/.local/share/bbport/assets/`.
