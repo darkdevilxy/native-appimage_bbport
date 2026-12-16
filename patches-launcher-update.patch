@@ -500,7 +500,7 @@ index 8c61fab..a1cd61c 100644
  Exec=@LAUNCHER@
  Icon=applications-games
 diff --git a/tools/fsr4cap/build_assets.sh b/tools/fsr4cap/build_assets.sh
-index c0f0793..803b7ea 100755
+index c0f0793..1b92c35 100755
 --- a/tools/fsr4cap/build_assets.sh
 +++ b/tools/fsr4cap/build_assets.sh
 @@ -20,6 +20,14 @@ upscaler=$(realpath "${1:?upscaler DLL}")
@@ -518,7 +518,19 @@ index c0f0793..803b7ea 100755
  export FSR_VERSION=${FSR_VERSION:-4.1.1}
  case $FSR_VERSION in
      4.1.1) set_dir=fsr4_411 upscaler_name=fsr411 ;;
-@@ -41,7 +49,7 @@ if [[ ! -x $dx/build/dxil-spirv ]]; then
+@@ -29,7 +37,10 @@ esac
+ 
+ if [[ -z ${BB_FSR4CAP_SHELL:-} ]] && command -v nix-shell >/dev/null; then
+     exec env BB_FSR4CAP_SHELL=1 nix-shell -p pkgsCross.mingwW64.buildPackages.gcc cmake ninja gcc \
+-        python3 spirv-tools umu-launcher git --run "FSR_VERSION=$FSR_VERSION bash $(printf %q "$0") $(printf %q "$upscaler") $(printf %q "$loader")"
++        python3 spirv-tools umu-launcher git mesa libdrm vulkan-loader \
++        llvmPackages.libllvm zlib --run \
++        "LD_LIBRARY_PATH=/usr/lib64:/usr/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH} \
++         FSR_VERSION=$FSR_VERSION bash $(printf %q "$0") $(printf %q "$upscaler") $(printf %q "$loader")"
+ fi
+ 
+ # dxil-spirv: DXIL -> SPIR-V as vkd3d-proton translates it.
+@@ -41,7 +52,7 @@ if [[ ! -x $dx/build/dxil-spirv ]]; then
      git -C "$dx" submodule update -q --init --recursive
      git -C "$dx" apply "$PWD/tools/fsr4cap/dxil-spirv-class-bindings.patch"
      cmake -S "$dx" -B "$dx/build" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
