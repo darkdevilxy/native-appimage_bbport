@@ -294,7 +294,7 @@ index 62d2be0..e7718b6 100755
                      problem, directory)
 diff --git a/launcher/bbport_linux_update.py b/launcher/bbport_linux_update.py
 new file mode 100644
-index 0000000..ead29fb
+index 0000000..3e7cbb4
 --- /dev/null
 +++ b/launcher/bbport_linux_update.py
 @@ -0,0 +1,138 @@
@@ -382,11 +382,11 @@ index 0000000..ead29fb
 +    port_dir = Path(port_dir)
 +    folder = "fsr4_412"
 +    target = Path(data_dir) / "assets" / folder
-+    target.parent.mkdir(parents=True, exist_ok=True)
++    target.mkdir(parents=True, exist_ok=True)
 +    link = port_dir / folder
 +    if link.is_symlink():
 +        link.unlink()
-+    elif not link.exists():
++    if not link.exists():
 +        link.symlink_to(target, target_is_directory=True)
 +    command = [str(port_dir / "tools/fsr4cap/build_assets.sh"),
 +               str(upscaler), str(loader)]
