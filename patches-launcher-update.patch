@@ -500,7 +500,7 @@ index 8c61fab..a1cd61c 100644
  Exec=@LAUNCHER@
  Icon=applications-games
 diff --git a/tools/fsr4cap/build_assets.sh b/tools/fsr4cap/build_assets.sh
-index c0f0793..b32b39b 100755
+index c0f0793..273fb3a 100755
 --- a/tools/fsr4cap/build_assets.sh
 +++ b/tools/fsr4cap/build_assets.sh
 @@ -20,6 +20,14 @@ upscaler=$(realpath "${1:?upscaler DLL}")
@@ -526,8 +526,8 @@ index c0f0793..b32b39b 100755
 +        python3 spirv-tools umu-launcher git mesa libdrm vulkan-loader \
 +        llvmPackages.libllvm zlib --run \
 +        "TMPDIR=/tmp TEMP=/tmp TEMPDIR=/tmp \
-+         PRESSURE_VESSEL_FILESYSTEMS_RO=/usr/lib64:/usr/lib:/usr/share/vulkan:/usr/share/glvnd:/usr/share/drirc.d \
-+         VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.x86_64.json \
++         VK_ICD_FILENAMES=\$(find /nix/store -path '*/share/vulkan/icd.d/radeon_icd.x86_64.json' -print -quit) \
++         LIBGL_DRIVERS_PATH=\$(find /nix/store -path '*/lib/dri/radeonsi_dri.so' -printf '%h\\n' -quit) \
 +         MESA_LOADER_DRIVER_OVERRIDE=radeonsi \
 +         LD_LIBRARY_PATH=/usr/lib64:/usr/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH} \
 +         FSR_VERSION=$FSR_VERSION bash $(printf %q "$0") $(printf %q "$upscaler") $(printf %q "$loader")"
