@@ -1,9 +1,9 @@
 diff --git a/launcher/bbport_desktop.py b/launcher/bbport_desktop.py
 new file mode 100644
-index 0000000..6facf38
+index 0000000..fff76da
 --- /dev/null
 +++ b/launcher/bbport_desktop.py
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,43 @@
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +"""Create the per-user desktop entry and icon for the native launcher."""
 +import os
@@ -21,6 +21,7 @@ index 0000000..6facf38
 +    icon_target = icon_dir / (icon_name + ".png")
 +    desktop_target = applications / (icon_name + ".desktop")
 +    executable = os.environ.get("BBPORT_EXEC", str(Path.home() / ".local/bin/bbport"))
++    desktop_exec = '"' + executable.replace("\\", "\\\\").replace('"', '\\"') + '"'
 +    try:
 +        icon_dir.mkdir(parents=True, exist_ok=True)
 +        applications.mkdir(parents=True, exist_ok=True)
@@ -31,7 +32,7 @@ index 0000000..6facf38
 +            "Type=Application\n"
 +            "Name=Bloodborne BB Port\n"
 +            "Comment=Bloodborne PC Linux port\n"
-+            f"Exec={executable}\n"
++            f"Exec={desktop_exec}\n"
 +            "Icon=io.github.bbport.Launcher\n"
 +            "Terminal=false\n"
 +            "Categories=Game;\n",
