@@ -540,10 +540,10 @@ index c0f0793..1b92c35 100755
  
  # FidelityFX API headers (MIT), for fsr4cap.exe.
 diff --git a/tools/fsr4cap/capture_all.sh b/tools/fsr4cap/capture_all.sh
-index 8a82277..9647f1a 100755
+index 8a82277..447edb4 100755
 --- a/tools/fsr4cap/capture_all.sh
 +++ b/tools/fsr4cap/capture_all.sh
-@@ -7,16 +7,55 @@
+@@ -7,16 +7,56 @@
  set -euo pipefail
  R=$(realpath "$1")
  export WINEPREFIX=$R/pfx GAMEID=umu-fsr4cap WINEDEBUG=-all
@@ -556,6 +556,7 @@ index 8a82277..9647f1a 100755
 +        "$HOME"/.local/share/Steam/compatibilitytools.d/Proton-CachyOS*; do
 +        if [[ -d $pattern && -f $pattern/proton ]]; then
 +            proton_candidates+=("$pattern")
++            break
 +        fi
 +    done
 +    if ((${#proton_candidates[@]} == 0)); then
