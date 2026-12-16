@@ -1,0 +1,29 @@
+# Native Linux BB Port Builder
+
+This repository contains only the Linux builder, installer, and updater. It does not
+vendor the upstream game source, generated binaries, or FSR assets.
+
+Install from a checkout:
+
+```bash
+bash install.sh
+```
+
+Or use the curl-able installer:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/darkdevilxy/native-appimage_bbport/main/install.sh | bash
+```
+
+The installer:
+
+- resolves the latest stable release from `Supermedo/bloodborne_pc`;
+- asks before using `sudo` to install dependencies;
+- applies the maintained Linux portability patch;
+- initializes submodules and builds native Linux binaries;
+- fetches FSR4 assets locally, outside Git;
+- installs under `~/.local/share/bbport`;
+- creates `~/.local/bin/bbport`, `~/.local/bin/bbport-update`, and a desktop entry.
+
+`bbport-update` repeats the latest-release checkout, asset fetch, and native build.
+Unsupported distributions are reported rather than modified.
